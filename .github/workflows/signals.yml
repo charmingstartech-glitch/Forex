@@ -1,0 +1,58 @@
+name: Forex Signal Bot
+
+on:
+  schedule:
+    - cron: "*/5 6-20 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: signal-bot
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore signal history
+        run: |
+          git fetch origin data 2>/dev/null && git show origin/data:signals.db > signals.db || rm -f signals.db
+
+      - name: Scan market and send signals
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WATCHLIST: EURUSD=X,GBPUSD=X,USDJPY=X,USDCHF=X,AUDUSD=X,USDCAD=X,NZDUSD=X
+          MIN_SIGNAL_SCORE: "65"
+          SIGNAL_COOLDOWN_MINUTES: "15"
+        run: python run_once.py
+
+      - name: Save signal history and report
+        if: always()
+        run: |
+          git config user.name "signal-bot"
+          git config user.email "signal-bot@users.noreply.github.com"
+          mkdir -p /tmp/keep
+          cp signals.db stats.txt /tmp/keep/ 2>/dev/null || true
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch origin data
+            git checkout -f data
+          else
+            git checkout --orphan data
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp /tmp/keep/* . 2>/dev/null || true
+          git add signals.db stats.txt 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "update signal history" && git push origin HEAD:data)
