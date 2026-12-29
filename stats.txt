@@ -1,0 +1,10 @@
+📊 Signal Bot Accuracy Report
+
+Resolved signals: 0
+Wins: 0
+Real accuracy: 0%
+Still pending (not yet resolved): 0
+
+By ticker:
+
+⚠️ Sample size is small — treat this number as noisy until you have at least 20-30 resolved signals.
